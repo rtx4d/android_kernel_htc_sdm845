@@ -208,7 +208,7 @@ static void ufshcd_update_uic_error_cnt(struct ufs_hba *hba, u32 reg, int type)
 				 UTP_TASK_REQ_COMPL |\
 				 UFSHCD_ERROR_MASK)
 /* UIC command timeout, unit: ms */
-#define UIC_CMD_TIMEOUT	500
+#define UIC_CMD_TIMEOUT	1500
 
 /* NOP OUT retries waiting for NOP IN response */
 #define NOP_OUT_RETRIES    10
@@ -221,7 +221,7 @@ static void ufshcd_update_uic_error_cnt(struct ufs_hba *hba, u32 reg, int type)
 #define QUERY_REQ_TIMEOUT 1500 /* 1.5 seconds */
 
 /* Task management command timeout */
-#define TM_CMD_TIMEOUT	100 /* msecs */
+#define TM_CMD_TIMEOUT	1500 /* msecs */
 
 /* maximum number of retries for a general UIC command  */
 #define UFS_UIC_COMMAND_RETRIES 3
@@ -1517,6 +1517,10 @@ static void ufshcd_ungate_work(struct work_struct *work)
 	spin_unlock_irqrestore(hba->host->host_lock, flags);
 	ufshcd_hba_vreg_set_hpm(hba);
 	ufshcd_enable_clocks(hba);
+	/* enable interrupts after clocks are enabled. Incase there was
+	an error interrupt during clock gating, the irq will be handled
+	*/
+	ufshcd_enable_irq(hba);
 
 	/* Exit from hibern8 */
 	if (ufshcd_can_hibern8_during_gating(hba)) {
@@ -1679,7 +1683,12 @@ static void ufshcd_gate_work(struct work_struct *work)
 		}
 		ufshcd_set_link_hibern8(hba);
 	}
-
+	/*
+	before disabling clocks , disable ufs intrpt, this is to prevent
+	race condition b/w clocks disable and error interrupt handle
+	( most likely due to line reset )
+	*/
+	ufshcd_disable_irq(hba);
 	/*
 	 * If auto hibern8 is supported then the link will already
 	 * be in hibern8 state and the ref clock can be gated.
@@ -4911,7 +4920,14 @@ int ufshcd_change_power_mode(struct ufs_hba *hba,
 	ufsdbg_error_inject_dispatcher(hba, ERR_INJECT_PWR_CHANGE, 0, &ret);
 	if (ret)
 		return ret;
-
+	if (hba->sdev_ufs_device) {
+		if (hba->sdev_ufs_device->vendor) {
+			if (strnstr(hba->sdev_ufs_device->vendor, "SK", 2)) {
+				pwr_mode->lane_rx  = 1;
+				pwr_mode->lane_tx = 1;
+			}
+		}
+	}
 	/*
 	 * Configure attributes for power mode change with below.
 	 * - PA_RXGEAR, PA_ACTIVERXDATALANES, PA_RXTERMINATION,

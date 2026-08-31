@@ -1,0 +1,14 @@
+config HTC_REBOOT_BLOCK
+	bool "Store reboot reason / msg ...etc. in IMEM or storage"
+	default n
+	help
+	  Say Y here if you want the HTC Reboot Block feature
+
+config HTC_HELPER_FUNCTIONS
+	bool "HTC helper functions"
+	depends on HTC_DEBUG
+	default n
+	help
+	  Extract debug flag from kernel cmdline and define read-only
+	  functions to global kernel space
+

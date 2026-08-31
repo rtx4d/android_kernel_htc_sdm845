@@ -199,6 +199,7 @@ struct diag_context {
 	struct list_head list_item;
 };
 
+#include "../htc_vendor.c"
 static struct list_head diag_dev_list;
 
 static inline struct diag_context *func_to_diag(struct usb_function *f)

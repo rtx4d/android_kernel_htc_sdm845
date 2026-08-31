@@ -34,6 +34,9 @@
 #include <linux/qpnp/qpnp-pbs.h>
 #include <linux/qpnp/qpnp-misc.h>
 #include <linux/power_supply.h>
+#include <../../power/reset/htc_restart_handler.h>
+
+#include <linux/htc_flags.h>
 
 #define PMIC_VER_8941           0x01
 #define PMIC_VERSION_REG        0x0105
@@ -987,6 +990,7 @@ qpnp_pon_input_dispatch(struct qpnp_pon *pon, u32 pon_type)
 			pon->kpdpwr_last_release_time = ktime_get();
 	}
 
+#ifdef CONFIG_QPNP_KEY_INPUT
 	/*
 	 * simulate press event in case release event occurred
 	 * without a press event
@@ -998,6 +1002,7 @@ qpnp_pon_input_dispatch(struct qpnp_pon *pon, u32 pon_type)
 
 	input_report_key(pon->pon_input, cfg->key_code, key_status);
 	input_sync(pon->pon_input);
+#endif
 
 	cfg->old_state = !!key_status;
 
@@ -1018,6 +1023,8 @@ static irqreturn_t qpnp_kpdpwr_irq(int irq, void *_pon)
 
 static irqreturn_t qpnp_kpdpwr_bark_irq(int irq, void *_pon)
 {
+	pr_info("Long press power key: kpdpwer bark\r\n");
+	set_restart_action(RESTART_REASON_RAMDUMP, "PowerKey Hard Reset");
 	return IRQ_HANDLED;
 }
 
@@ -1034,6 +1041,8 @@ static irqreturn_t qpnp_resin_irq(int irq, void *_pon)
 
 static irqreturn_t qpnp_kpdpwr_resin_bark_irq(int irq, void *_pon)
 {
+	pr_info("Long press power key: kpdpwer+resin bark\r\n");
+	set_restart_action(RESTART_REASON_RAMDUMP, "PowerKey Hard Reset");
 	return IRQ_HANDLED;
 }
 
@@ -1133,9 +1142,11 @@ static void bark_work_func(struct work_struct *work)
 	}
 
 	if (!(pon_rt_sts & QPNP_PON_RESIN_BARK_N_SET)) {
+#ifdef CONFIG_QPNP_KEY_INPUT
 		/* report the key event and enable the bark IRQ */
 		input_report_key(pon->pon_input, cfg->key_code, 0);
 		input_sync(pon->pon_input);
+#endif
 		enable_irq(cfg->bark_irq);
 	} else {
 		/* disable reset */
@@ -1657,6 +1668,9 @@ static int qpnp_pon_config_init(struct qpnp_pon *pon)
 			}
 			rc = of_property_read_u32(pp, "qcom,s2-type",
 							&cfg->s2_type);
+			if (get_radio_flag() & BIT(3))
+				cfg->s2_type = 1; /* 0x1: WARM_RESET */
+
 			if (rc) {
 				dev_err(&pon->pdev->dev,
 					"Unable to read s2-type\n");
@@ -2149,6 +2163,21 @@ static int pon_register_twm_notifier(struct qpnp_pon *pon)
 	return rc;
 }
 
+int htc_pon_trigger_reason = -1;
+int htc_pon_power_off_reason = -1;
+
+int htc_get_pon_reason(void)
+{
+    return htc_pon_trigger_reason;
+}
+EXPORT_SYMBOL_GPL(htc_get_pon_reason);
+
+int htc_get_poff_reason(void)
+{
+    return htc_pon_power_off_reason;
+}
+EXPORT_SYMBOL_GPL(htc_get_poff_reason);
+
 static int qpnp_pon_probe(struct platform_device *pdev)
 {
 	struct qpnp_pon *pon;
@@ -2607,6 +2636,12 @@ static int qpnp_pon_probe(struct platform_device *pdev)
 					"qcom,use-legacy-hard-reset-offset");
 
 	qpnp_pon_debugfs_init(pdev);
+
+	if(to_spmi_device(pon->pdev->dev.parent)->usid ==0){
+		htc_pon_trigger_reason = pon->pon_trigger_reason;
+		htc_pon_power_off_reason = pon->pon_power_off_reason;
+	}
+
 	return 0;
 
 err_out:
