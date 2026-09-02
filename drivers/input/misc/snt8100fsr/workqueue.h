@@ -24,12 +24,12 @@
 #ifndef WORKQUEUE_H
 #define WORKQUEUE_H
 
-int workqueue_init(void);
-void workqueue_cleanup(void);
-void *workqueue_alloc_work(size_t work_size, work_func_t work_func);
-void workqueue_free_work(void *work);
-bool workqueue_queue_work(void *work, unsigned long delay);
-bool workqueue_mod_work(void *work, unsigned long delay);
-bool workqueue_cancel_work(void *work);
+int snt_workqueue_init(void);
+void snt_workqueue_cleanup(void);
+void *snt_workqueue_alloc_work(size_t work_size, work_func_t work_func);
+void snt_workqueue_free_work(void *work);
+bool snt_workqueue_queue_work(void *work, unsigned long delay);
+bool snt_workqueue_mod_work(void *work, unsigned long delay);
+bool snt_workqueue_cancel_work(void *work);
 
 #endif

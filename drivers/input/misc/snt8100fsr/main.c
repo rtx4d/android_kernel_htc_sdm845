@@ -70,9 +70,9 @@ int main_init(void) {
     PRINT_FUNC();
 
     // Initialize our workqueue system for background processing
-    ret = workqueue_init();
+    ret = snt_workqueue_init();
     if (ret != 0) {
-        PRINT_CRIT("workqueue_init() failed");
+        PRINT_CRIT("snt_workqueue_init() failed");
         goto main_init_failed;
     }
 
@@ -115,7 +115,7 @@ int main_cleanup(void) {
     irq_handler_unregister();
 #endif
     input_device_cleanup();
-    workqueue_cleanup();
+    snt_workqueue_cleanup();
     memory_cleanup();
     PRINT_DEBUG("done");
     return 0;

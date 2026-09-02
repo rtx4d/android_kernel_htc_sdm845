@@ -146,7 +146,7 @@ int stop_event_processing(struct snt8100fsr *snt8100fsr) {
 
     // Free work object
     if (work_g) {
-        workqueue_free_work(work_g);
+        snt_workqueue_free_work(work_g);
         work_g = NULL;
     }
 
@@ -183,7 +183,7 @@ int start_event_processing(struct snt8100fsr *snt8100fsr) {
     snt8100fsr->track_reports = memory_allocate(TRACK_REPORTS_MAX_LEN, 0);
 
     // Allocate a work object for queuing from IRQ handler
-    work_g = (void *)workqueue_alloc_work(sizeof(struct event_work),
+    work_g = (void *)snt_workqueue_alloc_work(sizeof(struct event_work),
                                           event_wq_func);
     if (!work_g) {
         PRINT_CRIT(OOM_STRING);
@@ -296,7 +296,7 @@ int snt_irq_handler_register(struct snt8100fsr *snt8100fsr) {
     snt8100fsr->track_reports = memory_allocate(TRACK_REPORTS_MAX_LEN, 0);
 
     // Allocate a work object for queuing from IRQ handler
-    work_g = (void *)workqueue_alloc_work(sizeof(struct event_work),
+    work_g = (void *)snt_workqueue_alloc_work(sizeof(struct event_work),
                                           event_wq_func);
     if (!work_g) {
         PRINT_CRIT(OOM_STRING);
@@ -408,7 +408,7 @@ static irqreturn_t irq_handler_top(int irq, void *dev) {
 	if (work_g -> context_fwd) {
 	   irq_handler_fwd();
 	} else {
-		workqueue_queue_work(work_g, 0);
+		snt_workqueue_queue_work(work_g, 0);
 	}
     PRINT_DEBUG("done");
     return IRQ_HANDLED;

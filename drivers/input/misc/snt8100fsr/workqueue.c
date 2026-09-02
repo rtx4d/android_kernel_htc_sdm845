@@ -52,7 +52,7 @@ static struct workqueue_struct *wq;
 /*==========================================================================*/
 /* METHODS                                                                  */
 /*==========================================================================*/
-int workqueue_init(void) {
+int snt_workqueue_init(void) {
     wq = create_workqueue(QUEUE_NAME);
     if (!wq) {
         PRINT_CRIT("Unable to create_workqueue(%s)", QUEUE_NAME);
@@ -62,12 +62,12 @@ int workqueue_init(void) {
     return 0;
 }
 
-void workqueue_cleanup() {
+void snt_workqueue_cleanup(void) {
     destroy_workqueue(wq);
     wq = NULL;
 }
 
-void *workqueue_alloc_work(size_t work_size, work_func_t work_func) {
+void *snt_workqueue_alloc_work(size_t work_size, work_func_t work_func) {
 #ifdef CONFIG_HTC_FEATURE
     struct delayed_work *work = kzalloc(work_size, GFP_KERNEL);
 #else	//result in "alignment fault (0x96000021)"
@@ -86,7 +86,7 @@ void *workqueue_alloc_work(size_t work_size, work_func_t work_func) {
     return work;
 }
 
-void workqueue_free_work(void *work) {
+void snt_workqueue_free_work(void *work) {
 #ifdef CONFIG_HTC_FEATURE
     kfree(work);
 #else	//result in "alignment fault (0x96000021)"
@@ -94,19 +94,19 @@ void workqueue_free_work(void *work) {
 #endif
 }
 
-bool workqueue_queue_work(void *work, unsigned long delay) {
+bool snt_workqueue_queue_work(void *work, unsigned long delay) {
     PRINT_FUNC("0x%p, %lums", work, delay);
     delay = msecs_to_jiffies(delay);
     return queue_delayed_work(wq, work, delay);
 }
 
-bool workqueue_mod_work(void *work, unsigned long delay) {
+bool snt_workqueue_mod_work(void *work, unsigned long delay) {
     PRINT_FUNC("0x%p, %lums", work, delay);
     delay = msecs_to_jiffies(delay);
     return mod_delayed_work(wq, work, delay);
 }
 
-bool workqueue_cancel_work(void *work) {
+bool snt_workqueue_cancel_work(void *work) {
     PRINT_FUNC("0x%p", work);
     return cancel_delayed_work(work);
 }

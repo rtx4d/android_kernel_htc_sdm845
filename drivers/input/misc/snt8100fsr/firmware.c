@@ -191,7 +191,7 @@ int upload_firmware_fwd(struct snt8100fsr *snt8100fsr, char *filename) {
     // ourselves for how fast the hardware can accept data. So we
     // must setup a background thread with a workerqueue and process
     // the upload a piece at a time.
-    work = (void *)workqueue_alloc_work(sizeof(struct upload_work),
+    work = (void *)snt_workqueue_alloc_work(sizeof(struct upload_work),
                                         download_wq_func);
     if (!work) {
         PRINT_CRIT(OOM_STRING);
@@ -217,7 +217,7 @@ int upload_firmware_fwd(struct snt8100fsr *snt8100fsr, char *filename) {
     // Setup our logging level
     set_bcr_log_lvl(BCR_LOGGING_LEVEL);
 
-    workqueue_queue_work(work, 0);
+    snt_workqueue_queue_work(work, 0);
     return 0;
 }
 
@@ -226,7 +226,7 @@ int upload_firmware(struct snt8100fsr *snt8100fsr, char *filename) {
     // ourselves for how fast the hardware can accept data. So we
     // must setup a background thread with a workerqueue and process
     // the upload a piece at a time.
-    work = (void *)workqueue_alloc_work(sizeof(struct upload_work),
+    work = (void *)snt_workqueue_alloc_work(sizeof(struct upload_work),
                                         upload_wq_func);
     if (!work) {
         PRINT_CRIT(OOM_STRING);
@@ -272,7 +272,7 @@ int upload_firmware(struct snt8100fsr *snt8100fsr, char *filename) {
     snt_nanohub_bypass_ctrl(work->snt8100fsr, FW_STREAM_UPLOAD | FW_REG_LOG_OP_START);
 #endif
 #endif
-    workqueue_queue_work(work, 500);
+    snt_workqueue_queue_work(work, 500);
     return 0;
 }
 
@@ -290,8 +290,8 @@ int irq_handler_fwd( void) {
     }
 
     work->waiting_for_irq = false;
-    if (workqueue_mod_work(work, delay) == false) {
-      workqueue_queue_work(work, delay);
+    if (snt_workqueue_mod_work(work, delay) == false) {
+      snt_workqueue_queue_work(work, delay);
     }
     return 0;
 }
@@ -326,8 +326,8 @@ static irqreturn_t irq_handler_top(int irq, void *dev) {
     }
 
     work->waiting_for_irq = false;
-    if (workqueue_mod_work(work, delay) == false) {
-        workqueue_queue_work(work, delay);
+    if (snt_workqueue_mod_work(work, delay) == false) {
+        snt_workqueue_queue_work(work, delay);
     }
 
     return IRQ_HANDLED;
@@ -379,7 +379,7 @@ static error_t firmware_waiting_irq( struct upload_work *w) {
         /* Queue a job to check for an IRQ timeout. The timer includes the
          * time to transfer a payload, so ensure it's long enough.
          */
-//        workqueue_queue_work(work, FIRMWARE_IRQ_TIMEOUT_MS);
+//        snt_workqueue_queue_work(work, FIRMWARE_IRQ_TIMEOUT_MS);
     }
     return E_SUCCESS;
 }
@@ -543,8 +543,8 @@ static error_t firmware_transfer_payloads( struct upload_work *w) {
     if (FIRMWARE_UPLOAD_WITH_IRQ) {
         PRINT_DEBUG("Waiting for IRQ for next payload");
     } else {
-        PRINT_DEBUG("workqueue_queue_work()");
-        workqueue_queue_work(w, FIRMWARE_UPLOAD_DELAY_MS);
+        PRINT_DEBUG("snt_workqueue_queue_work()");
+        snt_workqueue_queue_work(w, FIRMWARE_UPLOAD_DELAY_MS);
     }
     return E_SUCCESS;
 }
@@ -575,9 +575,9 @@ static void firmware_cleanup(struct upload_work *w, error_t err) {
     if(FIRMWARE_UPLOAD_WITH_IRQ) {
         // Cancel our irq timeout work queue item
 #ifdef CONFIG_HTC_FEATURE
-        workqueue_cancel_work(work);
+        snt_workqueue_cancel_work(work);
 #else
-        workqueue_cancel_work(w);
+        snt_workqueue_cancel_work(w);
 #endif
     }
 
@@ -585,15 +585,15 @@ static void firmware_cleanup(struct upload_work *w, error_t err) {
     if (w->fw)
         release_firmware(w->fw);
 
-    workqueue_free_work(w);
-//    workqueue_free_work(work);//////////////////////////////////
+    snt_workqueue_free_work(w);
+//    snt_workqueue_free_work(work);//////////////////////////////////
 #else
     if (w->f) {
         filp_close(w->f, NULL);
         w->f = NULL;
     }
 
-    workqueue_free_work(w);
+    snt_workqueue_free_work(w);
 #endif
     PRINT_DEBUG("Finished");
     return;
