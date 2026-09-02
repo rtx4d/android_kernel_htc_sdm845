@@ -39,16 +39,6 @@
 		reg-names = "htc_mnemosyne_res";
         };
 
-	htc_ramoops@0 {
-		compatible = "htc,ramoops";
-		linux,contiguous-region = <&ramoops_mem>;
-		record-size = <0x00010000>;  /*  128 KB */
-		console-size = <0x00100000>; /* 1024 KB */
-		pmsg-size = <0x00080000>;    /*  512 KB */
-		ftrace-size = <0x00040000>;  /*  256 KB */
-		dump-oops = <0x1>;
-	};
-
 	mcd {
 		compatible = "qcom,mcd";
 		qcom,ce-hw-instance = <0>;
@@ -78,10 +68,14 @@
 		reg = <0 0x9F800000 0 0x2000000>; /* 32 MB */
 	};
 
-	ramoops_mem: ramoops_region@0 {
-		compatible = "removed-dma-pool";
-		no-map;
-		reg = <0 0x85500000 0 0x00200000>;
+	ramoops@85500000 {
+		compatible = "ramoops";
+		reg = <0x0 0x85500000 0x0 0x200000>;
+
+		console-size = <0x00100000>; /* 1024 KB */
+		record-size = <0x00010000>;  /*  128 KB */
+		pmsg-size = <0x00080000>;    /*  512 KB */
+		ftrace-size = <0x00040000>;  /*  256 KB */
 	};
 };
 
