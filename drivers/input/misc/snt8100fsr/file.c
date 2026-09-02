@@ -82,11 +82,7 @@ int file_size(struct file *file, int *p_size) {
     if (file) {
         if (p_size) {
 #ifdef CONFIG_HTC_FEATURE
-#if (LINUX_VERSION_CODE > KERNEL_VERSION(3, 8, 0))
-	    error = vfs_getattr(&(file->f_path), &stat);
-#else
-            error = vfs_getattr(file->f_vfsmnt, file->f_dentry, &stat);
-#endif
+	    error = vfs_getattr(&(file->f_path), &stat, STATX_SIZE, 0);
 #endif
             *p_size = stat.size;
             error = 0;
