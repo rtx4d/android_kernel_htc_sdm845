@@ -5,6 +5,7 @@
 #include <linux/slab.h>
 #include <linux/fs.h>
 #include <linux/of.h>
+#include <linux/io.h>
 //#include <linux/htc_flags.h>
 #include <linux/ctype.h>
 #include <linux/debugfs.h>
@@ -94,41 +95,9 @@ static void debug_create(const char *name, mode_t mode,
 }
 #endif
 
-static void smem_init(struct htc_smem_type *smem)
-{
-	int i = 0;
-
-	smem->version = 0;
-	smem->struct_size = 0;
-	smem->htc_smem_app_run_mode = 0;
-	smem->htc_smem_ce_radio_dbg_flag = 0;
-	smem->htc_smem_ce_radio_dbg_flag_ext1 = 0;
-	smem->htc_smem_ce_radio_dbg_flag_ext2 = 0;
-
-	for(i = 0; i < sizeof(smem->htc_rom_ver); i++)
-		smem->htc_rom_ver[i] = 0;
-
-	smem->secure_flag = 0;
-	smem->htc_smem_pid = 0;
-
-	for(i = 0; i < sizeof(smem->htc_smem_cid); i++)
-		smem->htc_smem_cid[i] = 0;
-
-	for(i = 0; i < sizeof(smem->htc_smem_skuid); i++)
-		smem->htc_smem_skuid[i] = 0;
-
-	for(i = 0; i < sizeof(smem->htc_smem_radio_parameter); i++)
-		smem->htc_smem_radio_parameter[i] = 0;
-
-	for(i = 0; i < sizeof(smem->reserved); i++)
-		smem->reserved[i] = 0;
-
-	smem->htc_smem_factory_reset = 0;
-}
-
 static int htc_radio_smem_probe(struct platform_device *pdev)
 {
-	int ret = -1;
+	struct htc_smem_type *smem;
 	struct device_node *dnp;
 
 	pr_info("[smem]%s: start.\n", __func__);
@@ -138,42 +107,46 @@ static int htc_radio_smem_probe(struct platform_device *pdev)
 	if(htc_radio_smem_via_smd ) {
 		pr_info("[smem]%s: smem_via_smd=0x%p.\n", __func__, htc_radio_smem_via_smd);
 	}else{
-		ret = -ENOMEM;
 		pr_err("[smem]%s: smd alloc fail !!\n", __func__);
-		return ret;
+		return -ENOMEM;
 	}
 
-	/* set smem init 0 */
-	smem_init(htc_radio_smem_via_smd);
+	smem = kzalloc(sizeof(*smem), GFP_KERNEL);
+	if (!smem)
+		return -ENOMEM;
 
 	/* get smem data from radio data note */
 	dnp = of_find_node_by_path(DEVICE_TREE_RADIO_PATH);
 	if(dnp) {
-		htc_radio_smem_via_smd->version = HTC_RADIO_SMEM_VERSION;
-		htc_radio_smem_via_smd->struct_size = sizeof(struct htc_smem_type);
+		smem->version = HTC_RADIO_SMEM_VERSION;
+		smem->struct_size = sizeof(struct htc_smem_type);
 		of_property_read_u32(dnp, "htc_smem_app_run_mode",
-							&htc_radio_smem_via_smd->htc_smem_app_run_mode);
+							&smem->htc_smem_app_run_mode);
 		of_property_read_u32(dnp, "htc_smem_radio_dbg_flag",
-							&htc_radio_smem_via_smd->htc_smem_ce_radio_dbg_flag);
+							&smem->htc_smem_ce_radio_dbg_flag);
 		of_property_read_u32(dnp, "htc_smem_radio_dbg_flag_ext1",
-							&htc_radio_smem_via_smd->htc_smem_ce_radio_dbg_flag_ext1);
+							&smem->htc_smem_ce_radio_dbg_flag_ext1);
 		of_property_read_u32(dnp, "htc_smem_radio_dbg_flag_ext2",
-							&htc_radio_smem_via_smd->htc_smem_ce_radio_dbg_flag_ext2);
-		of_property_read_u8_array(dnp, "htc_rom_ver",&htc_radio_smem_via_smd->htc_rom_ver[0],
-							sizeof(htc_radio_smem_via_smd->htc_rom_ver));
-		strlcpy(htc_rom_version, (char *)htc_radio_smem_via_smd->htc_rom_ver,
-			sizeof(htc_radio_smem_via_smd->htc_rom_ver));
-		of_property_read_u32(dnp, "htc_smem_pid", &htc_radio_smem_via_smd->htc_smem_pid);
-		of_property_read_u8_array(dnp, "htc_smem_cid", &htc_radio_smem_via_smd->htc_smem_cid[0],
-							sizeof(htc_radio_smem_via_smd->htc_smem_cid));
-		of_property_read_u8_array(dnp, "sku_id", &htc_radio_smem_via_smd->htc_smem_skuid[0],
-							sizeof(htc_radio_smem_via_smd->htc_smem_skuid));
-		of_property_read_u8_array(dnp, "modem_reserve", &htc_radio_smem_via_smd->htc_smem_radio_parameter[0],
-							sizeof(htc_radio_smem_via_smd->htc_smem_radio_parameter));
+							&smem->htc_smem_ce_radio_dbg_flag_ext2);
+		of_property_read_u8_array(dnp, "htc_rom_ver", &smem->htc_rom_ver[0],
+							sizeof(smem->htc_rom_ver));
+		strlcpy(htc_rom_version, (char *)smem->htc_rom_ver,
+			sizeof(smem->htc_rom_ver));
+		of_property_read_u32(dnp, "htc_smem_pid", &smem->htc_smem_pid);
+		of_property_read_u8_array(dnp, "htc_smem_cid", &smem->htc_smem_cid[0],
+							sizeof(smem->htc_smem_cid));
+		of_property_read_u8_array(dnp, "sku_id", &smem->htc_smem_skuid[0],
+							sizeof(smem->htc_smem_skuid));
+		of_property_read_u8_array(dnp, "modem_reserve", &smem->htc_smem_radio_parameter[0],
+							sizeof(smem->htc_smem_radio_parameter));
 		of_property_read_u32(dnp, "htc_smem_factory_reset",
-							&htc_radio_smem_via_smd->htc_smem_factory_reset);
+							&smem->htc_smem_factory_reset);
+		of_node_put(dnp);
 	} else
 		pr_err("[smem]%s: cannot find path %s.\n", __func__, DEVICE_TREE_RADIO_PATH);
+
+	memcpy_toio((void __iomem *)htc_radio_smem_via_smd, smem, sizeof(*smem));
+	kfree(smem);
 
 	pr_info("[smem]%s: end.\n", __func__);
 	return 0;
