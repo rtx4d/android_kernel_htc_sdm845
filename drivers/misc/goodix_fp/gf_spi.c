@@ -572,7 +572,11 @@ static int gf_open(struct inode *inode, struct file *filp)
 			nonseekable_open(inode, filp);
 			pr_info("Succeed to open device. irq = %d\n",
 					gf_dev->irq);
-			if (gf_dev->users == 1) {
+			/*
+			 * The GPIOs and the IRQ stay requested after the last
+			 * close, only set them up on the first open.
+			 */
+			if (!gf_dev->irq) {
 				status = gf_parse_dts(gf_dev);
 				if (status)
 					goto err_parse_dt;
@@ -592,8 +596,12 @@ static int gf_open(struct inode *inode, struct file *filp)
 
 	return status;
 err_irq:
+	gf_dev->irq = 0;
 	gf_cleanup(gf_dev);
 err_parse_dt:
+	gf_dev->users--;
+	filp->private_data = NULL;
+	mutex_unlock(&device_list_lock);
 	return status;
 }
 
