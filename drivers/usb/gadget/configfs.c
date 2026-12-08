@@ -2013,17 +2013,23 @@ static struct config_group *gadgets_make(
 		goto err;
 
 #if defined(CONFIG_USB_CONFIGFS_UEVENT)
-	gi->cdev.sw_function_switch_on.minor = MISC_DYNAMIC_MINOR;
-	gi->cdev.sw_function_switch_on.name = "function_switch_on";
-	ret = misc_register(&gi->cdev.sw_function_switch_on);
-	if (ret < 0)
-		pr_err("misc_register fail:function_switch_on\n");
+	/*
+	 * The function switch uevents are sent for the first gadget only
+	 * (android_device), and the misc device names are global.
+	 */
+	if (gadget_index == 1) {
+		gi->cdev.sw_function_switch_on.minor = MISC_DYNAMIC_MINOR;
+		gi->cdev.sw_function_switch_on.name = "function_switch_on";
+		ret = misc_register(&gi->cdev.sw_function_switch_on);
+		if (ret < 0)
+			pr_err("misc_register fail:function_switch_on\n");
 
-	gi->cdev.sw_function_switch_off.minor = MISC_DYNAMIC_MINOR;
-	gi->cdev.sw_function_switch_off.name = "function_switch_off";
-	ret = misc_register(&gi->cdev.sw_function_switch_off);
-	if (ret < 0)
-		pr_err("misc_register fail:function_switch_off\n");
+		gi->cdev.sw_function_switch_off.minor = MISC_DYNAMIC_MINOR;
+		gi->cdev.sw_function_switch_off.name = "function_switch_off";
+		ret = misc_register(&gi->cdev.sw_function_switch_off);
+		if (ret < 0)
+			pr_err("misc_register fail:function_switch_off\n");
+	}
 
 	gi->cdev.first_dt_w_length = 0;
 	gi->cdev.first_string_w_length = 0;
