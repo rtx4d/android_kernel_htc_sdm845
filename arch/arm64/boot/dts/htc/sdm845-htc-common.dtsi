@@ -71,6 +71,7 @@
 	ramoops@85500000 {
 		compatible = "ramoops";
 		reg = <0x0 0x85500000 0x0 0x200000>;
+		no-map;
 
 		console-size = <0x00100000>; /* 1024 KB */
 		record-size = <0x00010000>;  /*  128 KB */
