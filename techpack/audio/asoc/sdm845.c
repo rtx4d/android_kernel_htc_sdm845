@@ -37,6 +37,7 @@
 #include "codecs/msm-cdc-pinctrl.h"
 #include "codecs/wcd934x/wcd934x.h"
 #include "codecs/wcd934x/wcd934x-mbhc.h"
+#include <asoc/htc_acoustic_alsa.h>
 #include "codecs/wsa881x.h"
 
 #define DRV_NAME "sdm845-asoc-snd"
@@ -444,14 +445,14 @@ static struct dev_config mi2s_rx_cfg[] = {
 	[PRIM_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 2},
 	[SEC_MI2S]  = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 2},
 	[TERT_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 2},
-	[QUAT_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 2},
+	[QUAT_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S24_LE, 2},
 };
 
 static struct dev_config mi2s_tx_cfg[] = {
 	[PRIM_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 1},
 	[SEC_MI2S]  = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 1},
 	[TERT_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 1},
-	[QUAT_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 1},
+	[QUAT_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S24_LE, 1},
 };
 
 static struct dev_config aux_pcm_rx_cfg[] = {
@@ -671,6 +672,42 @@ static struct afe_clk_set mi2s_clk[MI2S_MAX] = {
 		AFE_API_VERSION_I2S_CONFIG,
 		Q6AFE_LPASS_CLK_ID_QUAD_MI2S_IBIT,
 		Q6AFE_LPASS_IBIT_CLK_1_P536_MHZ,
+		Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
+		Q6AFE_LPASS_CLK_ROOT_DEFAULT,
+		0,
+	}
+};
+
+/* The TAS2557 amplifiers on QUAT MI2S run from MCLK */
+static struct afe_clk_set mi2s_mclk[MI2S_MAX] = {
+	{
+		AFE_API_VERSION_I2S_CONFIG,
+		Q6AFE_LPASS_CLK_ID_MCLK_1,
+		Q6AFE_LPASS_OSR_CLK_12_P288_MHZ,
+		Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
+		Q6AFE_LPASS_CLK_ROOT_DEFAULT,
+		0,
+	},
+	{
+		AFE_API_VERSION_I2S_CONFIG,
+		Q6AFE_LPASS_CLK_ID_MCLK_2,
+		Q6AFE_LPASS_OSR_CLK_12_P288_MHZ,
+		Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
+		Q6AFE_LPASS_CLK_ROOT_DEFAULT,
+		0,
+	},
+	{
+		AFE_API_VERSION_I2S_CONFIG,
+		Q6AFE_LPASS_CLK_ID_MCLK_3,
+		Q6AFE_LPASS_OSR_CLK_12_P288_MHZ,
+		Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
+		Q6AFE_LPASS_CLK_ROOT_DEFAULT,
+		0,
+	},
+	{
+		AFE_API_VERSION_I2S_CONFIG,
+		Q6AFE_LPASS_CLK_ID_MCLK_1,
+		Q6AFE_LPASS_OSR_CLK_12_P288_MHZ,
 		Q6AFE_LPASS_CLK_ATTRIBUTE_COUPLE_NO,
 		Q6AFE_LPASS_CLK_ROOT_DEFAULT,
 		0,
@@ -2954,7 +2991,300 @@ static int msm_qos_ctl_put(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
+
+/*
+ * HTC effects running on the aDSP, the HTC audio HAL toggles them through
+ * these mixer controls (e.g. the speaker limiter) and sends the
+ * AdaptiveSound coefficients through htc-acoustic.
+ */
+static const struct htc_effects htc_effects_array[] = {
+	{"ASM_HTC_Misc_StereoMono", ADM_MODULE_ID_MISC_EFFECT,
+		ADM_PARAM_ID_MISC_SET_STEREO_TO_MONO, HTC_POPP_TOPOLOGY,
+		(HEADSET_MASK | HEADSET441MASK | USB_MASK),
+		(POPP_EFFECT | HD_SUPPORT | SWITCH_CTL)},
+	{"ADM_HTC_Misc_Mute", ADM_MODULE_ID_MISC_EFFECT,
+		ADM_PARAM_ID_MISC_SET_ACOUSTIC_SHOCK_MUTE,
+		ADM_COPP_ID_ONEDOTONE_AUDIO, SPK_MASK,
+		(COPP_EFFECT | HD_SUPPORT | SWITCH_CTL)},
+	{"ADM_HTC_Misc_Ramping", ADM_MODULE_ID_MISC_EFFECT,
+		ADM_PARAM_ID_MISC_SET_ACOUSTIC_SHOCK_RAMP,
+		ADM_COPP_ID_ONEDOTONE_AUDIO, SPK_MASK,
+		(COPP_EFFECT | HD_SUPPORT | SWITCH_CTL)},
+	{"ADM_HTC_AdaptiveSound3_1", 0, 0, AFE_COPP_ID_ADAPTIVE_AUDIO_30,
+		(HEADSET_MASK | HEADSET441MASK), (COPP_EFFECT | ADAPTIVE_SOUND)},
+	{"ADM_HTC_AdaptiveSound3_2", 0, 0, AFE_COPP_ID_ADAPTIVE_AUDIO_30,
+		(HEADSET_MASK | HEADSET441MASK), (COPP_EFFECT | ADAPTIVE_SOUND)},
+	{"ADM_HTC_AdaptiveSound3_3", 0, 0, AFE_COPP_ID_ADAPTIVE_AUDIO_30,
+		(HEADSET_MASK | HEADSET441MASK), (COPP_EFFECT | ADAPTIVE_SOUND)},
+	{"ADM_HTC_AdaptiveSound3_4", 0, 0, AFE_COPP_ID_ADAPTIVE_AUDIO_30,
+		(HEADSET_MASK | HEADSET441MASK), (COPP_EFFECT | ADAPTIVE_SOUND)},
+	{"ADM_HTC_AdaptiveSound3_5", 0, 0, AFE_COPP_ID_ADAPTIVE_AUDIO_30,
+		(HEADSET_MASK | HEADSET441MASK), (COPP_EFFECT | ADAPTIVE_SOUND)},
+	{"ADM_HTC_AdaptiveSound3_6", 0, 0, AFE_COPP_ID_ADAPTIVE_AUDIO_30,
+		(HEADSET_MASK | HEADSET441MASK), (COPP_EFFECT | ADAPTIVE_SOUND)},
+	{"ADM_HTC_AdaptiveSound3_7", 0, 0, AFE_COPP_ID_ADAPTIVE_AUDIO_30,
+		(HEADSET_MASK | HEADSET441MASK), (COPP_EFFECT | ADAPTIVE_SOUND)},
+	{"ADM_HTC_Audio_Zoom", ADM_MODULE_ID_AUDIOZOOM_EFFECT,
+		ADM_PARAM_ID_AUDIOZOOM_PARAM, ADM_COPP_ID_AUDIOZOOM,
+		MAIN_MIC_MASK, (COPP_EFFECT | PARAM_CTL)},
+	{"ADM_HTC_ONEDOTONE", ADM_MODULE_ONEDOTONE_AUDIO,
+		ADM_PARAM_ID_ONEDOTONE_AUDIO_EN, ADM_COPP_ID_ONEDOTONE_AUDIO,
+		SPK_MASK, (COPP_EFFECT | SWITCH_CTL)},
+	{"ADM_HTC_ONEDOTONE_LIMITER", ADM_MODULE_LIMITERCOPP,
+		ADM_PARAM_ID_LIMITERCOPP_AUDIO_ENABLE,
+		ADM_COPP_ID_ONEDOTONE_AUDIO, SPK_MASK,
+		(COPP_EFFECT | SWITCH_CTL)},
+};
+
+struct htc_effect_payload {
+	uint32_t payload_size;
+	void *payload;
+};
+
+static struct htc_effect_payload *htc_payload;
+static struct snd_kcontrol_new *htc_audio_controls;
+static DEFINE_MUTEX(htc_adaptivesound_mutex);
+static int htc_as_offset;
+static int htc_as20_volume_index;
+
+static const char *const htc_as20_vol_index_text[] = {"None", "Zero", "One",
+	"Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+	"Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen"};
+static SOC_ENUM_SINGLE_EXT_DECL(htc_as20_vol_index, htc_as20_vol_index_text);
+
+static int htc_get_port_by_mask(int *port_mask)
+{
+	int port_id = 0;
+
+	if (*port_mask & SPK_MASK) {
+		port_id = AFE_PORT_ID_QUATERNARY_MI2S_RX;
+		*port_mask &= ~SPK_MASK;
+	} else if (*port_mask & HEADSET_MASK) {
+		port_id = AFE_PORT_ID_SLIMBUS_MULTI_CHAN_6_RX;
+		*port_mask &= ~HEADSET_MASK;
+	} else if (*port_mask & HEADSET441MASK) {
+		port_id = AFE_PORT_ID_SLIMBUS_MULTI_CHAN_5_RX;
+		*port_mask &= ~HEADSET441MASK;
+	} else if (*port_mask & MAIN_MIC_MASK) {
+		port_id = SLIMBUS_0_TX;
+		*port_mask &= ~MAIN_MIC_MASK;
+	}
+
+	return port_id;
+}
+
+static int htc_send_effect(int index, bool hd_support)
+{
+	int mask = htc_effects_array[index].port_mask;
+	int success = 0, port_id;
+
+	if (htc_effects_array[index].flag_mask & POPP_EFFECT)
+		return htc_set_asm_effect(htc_payload[index].payload,
+				htc_payload[index].payload_size,
+				htc_effects_array[index].topology_id,
+				hd_support);
+
+	while ((port_id = htc_get_port_by_mask(&mask)))
+		if (!htc_set_adm_effect(htc_payload[index].payload,
+				htc_payload[index].payload_size,
+				htc_effects_array[index].topology_id,
+				hd_support, port_id))
+			success++;
+
+	return success ? 0 : -EINVAL;
+}
+
+static int htc_switch_get(struct snd_kcontrol *kcontrol,
+			  struct snd_ctl_elem_value *ucontrol)
+{
+	int *payload = htc_payload[kcontrol->private_value].payload;
+
+	ucontrol->value.integer.value[0] = payload ? payload[3] : 0;
+	return 0;
+}
+
+static int htc_switch_put(struct snd_kcontrol *kcontrol,
+			  struct snd_ctl_elem_value *ucontrol)
+{
+	int index = kcontrol->private_value;
+	long value = ucontrol->value.integer.value[0];
+	int *payload = htc_payload[index].payload;
+	int ret;
+
+	if (value < 0 || value > 255)
+		return -EINVAL;
+
+	if (payload)
+		payload[3] = value;
+
+	/* Applied again by htc_effect_by_adm_open() if nothing is open */
+	ret = htc_send_effect(index,
+		!!(htc_effects_array[index].flag_mask & HD_SUPPORT));
+	pr_debug("%s: %s %ld ret %d\n", __func__,
+		 htc_effects_array[index].effect_name, value, ret);
+
+	return 0;
+}
+
+static int htc_switch_info(struct snd_kcontrol *kcontrol,
+			   struct snd_ctl_elem_info *uinfo)
+{
+	uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
+	uinfo->count = 1;
+	uinfo->value.integer.min = 0;
+	uinfo->value.integer.max = 255;
+	return 0;
+}
+
+static int htc_create_controls(struct snd_soc_codec *codec)
+{
+	int total = ARRAY_SIZE(htc_effects_array);
+	int index, *value;
+
+	htc_audio_controls = kcalloc(total, sizeof(*htc_audio_controls),
+				     GFP_KERNEL);
+	htc_payload = kcalloc(total, sizeof(*htc_payload), GFP_KERNEL);
+	if (!htc_audio_controls || !htc_payload)
+		return -ENOMEM;
+
+	for (index = 0; index < total; index++) {
+		int flags = htc_effects_array[index].flag_mask;
+
+		htc_audio_controls[index].name =
+			htc_effects_array[index].effect_name;
+		htc_audio_controls[index].iface = SNDRV_CTL_ELEM_IFACE_MIXER;
+		htc_audio_controls[index].private_value = index;
+		htc_audio_controls[index].info = htc_switch_info;
+
+		if (flags & (SWITCH_CTL | PARAM_CTL)) {
+			/* module id | param id | param size | value */
+			htc_payload[index].payload_size = 4 * sizeof(uint32_t);
+			htc_payload[index].payload = kzalloc(
+				htc_payload[index].payload_size, GFP_KERNEL);
+			if (!htc_payload[index].payload)
+				return -ENOMEM;
+
+			value = htc_payload[index].payload;
+			value[0] = htc_effects_array[index].module_id;
+			value[1] = htc_effects_array[index].param_id;
+			value[2] = sizeof(uint32_t);
+
+			htc_audio_controls[index].get = htc_switch_get;
+			htc_audio_controls[index].put = htc_switch_put;
+		} else if (flags & ADAPTIVE_SOUND) {
+			/* Filled by the HAL through ACOUSTIC_MSM_SETPARAM */
+			htc_payload[index].payload_size =
+				(3 + 256) * sizeof(uint32_t);
+			htc_payload[index].payload = kzalloc(
+				htc_payload[index].payload_size, GFP_KERNEL);
+			if (!htc_payload[index].payload)
+				return -ENOMEM;
+
+			if (!htc_as_offset)
+				htc_as_offset = index;
+		}
+	}
+
+	return snd_soc_add_codec_controls(codec, htc_audio_controls, total);
+}
+
+static void htc_effect_by_adm_open(int port_id, int topology)
+{
+	int mask, index;
+
+	switch (port_id) {
+	case AFE_PORT_ID_QUATERNARY_MI2S_RX:
+		mask = SPK_MASK;
+		break;
+	case AFE_PORT_ID_SLIMBUS_MULTI_CHAN_6_RX:
+		mask = HEADSET_MASK;
+		break;
+	case AFE_PORT_ID_SLIMBUS_MULTI_CHAN_5_RX:
+		mask = HEADSET441MASK;
+		break;
+	default:
+		mask = 0;
+		break;
+	}
+
+	if (!htc_payload)
+		return;
+
+	for (index = 0; index < ARRAY_SIZE(htc_effects_array); index++) {
+		const struct htc_effects *e = &htc_effects_array[index];
+		bool hd = !!(e->flag_mask & HD_SUPPORT);
+
+		if (!htc_payload[index].payload)
+			continue;
+
+		if (e->flag_mask & POPP_EFFECT)
+			htc_set_asm_effect(htc_payload[index].payload,
+					   htc_payload[index].payload_size,
+					   e->topology_id, hd);
+		else if ((e->port_mask & mask) &&
+			 (e->topology_id == topology || hd))
+			htc_set_adm_effect(htc_payload[index].payload,
+					   htc_payload[index].payload_size,
+					   e->topology_id, hd, port_id);
+	}
+}
+
+static int sdm845_htc_setparam(htc_adsp_params_ioctl_t *ctrl)
+{
+	int index;
+
+	if (ctrl->type < eEF_as2_coef_left_im || ctrl->type > eEF_as2_rtc)
+		return -EINVAL;
+
+	index = ctrl->type + htc_as_offset;
+	if (!htc_payload || !htc_payload[index].payload ||
+	    ctrl->size > htc_payload[index].payload_size ||
+	    ctrl->size > sizeof(ctrl->params))
+		return -EINVAL;
+
+	mutex_lock(&htc_adaptivesound_mutex);
+	memcpy(htc_payload[index].payload, ctrl->params, ctrl->size);
+	htc_send_effect(index, false);
+	mutex_unlock(&htc_adaptivesound_mutex);
+
+	return 0;
+}
+
+static int sdm845_htc_get_headset_type(void)
+{
+	/* There is no analog headset jack */
+	return 0;
+}
+
+static struct acoustic_ops sdm845_acoustic_ops = {
+	.set_q6_effect = htc_effect_by_adm_open,
+	.msm_setparam = sdm845_htc_setparam,
+	.get_headsetType = sdm845_htc_get_headset_type,
+};
+
+/* Volume index used by the HAL while playing the AdaptiveSound test noise */
+static int msm_htc_as20_vol_index_get(struct snd_kcontrol *kcontrol,
+				      struct snd_ctl_elem_value *ucontrol)
+{
+	ucontrol->value.integer.value[0] = htc_as20_volume_index;
+	return 0;
+}
+
+static int msm_htc_as20_vol_index_put(struct snd_kcontrol *kcontrol,
+				      struct snd_ctl_elem_value *ucontrol)
+{
+	long value = ucontrol->value.integer.value[0];
+
+	if (value < 0 || value >= ARRAY_SIZE(htc_as20_vol_index_text))
+		value = 0;
+	htc_as20_volume_index = value;
+
+	return 0;
+}
+
 static const struct snd_kcontrol_new msm_snd_controls[] = {
+	SOC_ENUM_EXT("HTC_AS20_VOL Index", htc_as20_vol_index,
+			msm_htc_as20_vol_index_get, msm_htc_as20_vol_index_put),
 	SOC_ENUM_EXT("SLIM_0_RX Channels", slim_0_rx_chs,
 			msm_slim_rx_ch_get, msm_slim_rx_ch_put),
 	SOC_ENUM_EXT("SLIM_2_RX Channels", slim_2_rx_chs,
@@ -3300,6 +3630,16 @@ static int msm_hifi_ctrl_event(struct snd_soc_dapm_widget *w,
 	return 0;
 }
 
+/* Let the DMICs settle to avoid a pop when they are enabled */
+static int msm_dmic_event(struct snd_soc_dapm_widget *w,
+				struct snd_kcontrol *k, int event)
+{
+	if (SND_SOC_DAPM_EVENT_ON(event))
+		usleep_range(10000, 10000);
+
+	return 0;
+}
+
 static const struct snd_soc_dapm_widget msm_dapm_widgets[] = {
 
 	SND_SOC_DAPM_SUPPLY("MCLK",  SND_SOC_NOPM, 0, 0,
@@ -3324,6 +3664,7 @@ static const struct snd_soc_dapm_widget msm_dapm_widgets[] = {
 	SND_SOC_DAPM_MIC("Digital Mic3", NULL),
 	SND_SOC_DAPM_MIC("Digital Mic4", NULL),
 	SND_SOC_DAPM_MIC("Digital Mic5", NULL),
+	SND_SOC_DAPM_MIC("Digital Mic", msm_dmic_event),
 };
 
 static inline int param_is_mask(int p)
@@ -4075,6 +4416,13 @@ static int msm_audrx_init(struct snd_soc_pcm_runtime *rtd)
 		return ret;
 	}
 
+	ret = htc_create_controls(codec);
+	if (ret < 0) {
+		pr_err("%s: add htc effect controls failed, err %d\n",
+			__func__, ret);
+		return ret;
+	}
+
 	snd_soc_dapm_new_controls(dapm, msm_dapm_widgets,
 				ARRAY_SIZE(msm_dapm_widgets));
 
@@ -4091,6 +4439,7 @@ static int msm_audrx_init(struct snd_soc_pcm_runtime *rtd)
 	snd_soc_dapm_ignore_suspend(dapm, "Digital Mic3");
 	snd_soc_dapm_ignore_suspend(dapm, "Digital Mic4");
 	snd_soc_dapm_ignore_suspend(dapm, "Digital Mic5");
+	snd_soc_dapm_ignore_suspend(dapm, "Digital Mic");
 	snd_soc_dapm_ignore_suspend(dapm, "Analog Mic5");
 	snd_soc_dapm_ignore_suspend(dapm, "MADINPUT");
 	snd_soc_dapm_ignore_suspend(dapm, "MAD_CPE_INPUT");
@@ -4497,6 +4846,34 @@ err:
 	return ret;
 }
 
+static int msm_mi2s_set_mclk(struct snd_pcm_substream *substream, bool enable)
+{
+	int ret = 0;
+	struct snd_soc_pcm_runtime *rtd = substream->private_data;
+	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	int port_id = 0;
+	int index = cpu_dai->id;
+
+	port_id = msm_get_port_id(rtd->dai_link->id);
+	if (port_id < 0) {
+		dev_err(rtd->card->dev, "%s: Invalid port_id\n", __func__);
+		ret = port_id;
+		goto done;
+	}
+	mi2s_mclk[index].enable = enable;
+	ret = afe_set_lpass_clock_v2(port_id,
+				     &mi2s_mclk[index]);
+	if (ret < 0) {
+		dev_err(rtd->card->dev,
+			"%s: afe lpass clock failed for port 0x%x , err:%d\n",
+			__func__, port_id, ret);
+		goto done;
+	}
+
+done:
+	return ret;
+}
+
 static int msm_set_pinctrl(struct msm_pinctrl_info *pinctrl_info,
 				enum pinctrl_pin_state new_state)
 {
@@ -4891,10 +5268,6 @@ static int msm_mi2s_snd_startup(struct snd_pcm_substream *substream)
 	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
 	int index = cpu_dai->id;
 	unsigned int fmt = SND_SOC_DAIFMT_CBS_CFS;
-	struct snd_soc_card *card = rtd->card;
-	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
-	struct msm_pinctrl_info *pinctrl_info = &pdata->pinctrl_info;
-	int ret_pinctrl = 0;
 
 	dev_dbg(rtd->card->dev,
 		"%s: substream = %s  stream = %d, dai name %s, dai ID %d\n",
@@ -4915,6 +5288,14 @@ static int msm_mi2s_snd_startup(struct snd_pcm_substream *substream)
 	 */
 	mutex_lock(&mi2s_intf_conf[index].lock);
 	if (++mi2s_intf_conf[index].ref_cnt == 1) {
+		ret = msm_mi2s_set_mclk(substream, true);
+		if (ret < 0) {
+			dev_err(rtd->card->dev,
+				"%s: afe lpass clock failed to enable MI2S MCLK clock, err:%d\n",
+				__func__, ret);
+			goto clean_up;
+		}
+
 		/* Check if msm needs to provide the clock to the interface */
 		if (!mi2s_intf_conf[index].msm_is_mi2s_master) {
 			mi2s_clk[index].clk_id = mi2s_ebit_clk[index];
@@ -4934,17 +5315,12 @@ static int msm_mi2s_snd_startup(struct snd_pcm_substream *substream)
 				__func__, index, ret);
 			goto clk_off;
 		}
-		if (index == QUAT_MI2S) {
-			ret_pinctrl = msm_set_pinctrl(pinctrl_info,
-						      STATE_MI2S_ACTIVE);
-			if (ret_pinctrl)
-				pr_err("%s: MI2S TLMM pinctrl set failed with %d\n",
-					__func__, ret_pinctrl);
-		}
 	}
 clk_off:
-	if (ret < 0)
+	if (ret < 0) {
+		msm_mi2s_set_mclk(substream, false);
 		msm_mi2s_set_sclk(substream, false);
+	}
 clean_up:
 	if (ret < 0)
 		mi2s_intf_conf[index].ref_cnt--;
@@ -4958,10 +5334,6 @@ static void msm_mi2s_snd_shutdown(struct snd_pcm_substream *substream)
 	int ret;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
 	int index = rtd->cpu_dai->id;
-	struct snd_soc_card *card = rtd->card;
-	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
-	struct msm_pinctrl_info *pinctrl_info = &pdata->pinctrl_info;
-	int ret_pinctrl = 0;
 
 	pr_debug("%s(): substream = %s  stream = %d\n", __func__,
 		 substream->name, substream->stream);
@@ -4972,17 +5344,11 @@ static void msm_mi2s_snd_shutdown(struct snd_pcm_substream *substream)
 
 	mutex_lock(&mi2s_intf_conf[index].lock);
 	if (--mi2s_intf_conf[index].ref_cnt == 0) {
+		msm_mi2s_set_mclk(substream, false);
 		ret = msm_mi2s_set_sclk(substream, false);
 		if (ret < 0)
 			pr_err("%s:clock disable failed for MI2S (%d); ret=%d\n",
 				__func__, index, ret);
-		if (index == QUAT_MI2S) {
-			ret_pinctrl = msm_set_pinctrl(pinctrl_info,
-						      STATE_DISABLE);
-			if (ret_pinctrl)
-				pr_err("%s: MI2S TLMM pinctrl set failed with %d\n",
-					__func__, ret_pinctrl);
-		}
 	}
 	mutex_unlock(&mi2s_intf_conf[index].lock);
 
@@ -6327,8 +6693,13 @@ static struct snd_soc_dai_link msm_mi2s_be_dai_links[] = {
 		.stream_name = "Quaternary MI2S Playback",
 		.cpu_dai_name = "msm-dai-q6-mi2s.3",
 		.platform_name = "msm-pcm-routing",
+#ifdef CONFIG_TAS2557_CODEC_STEREO
+		.codec_name = "tas2557s.0-004c",
+		.codec_dai_name = "tas2557 Stereo ASI1",
+#else
 		.codec_name = "msm-stub-codec.1",
 		.codec_dai_name = "msm-stub-rx",
+#endif
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_QUATERNARY_MI2S_RX,
@@ -7153,6 +7524,8 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 			sizeof(struct msm_asoc_mach_data), GFP_KERNEL);
 	if (!pdata)
 		return -ENOMEM;
+
+	htc_acoustic_register_ops(&sdm845_acoustic_ops);
 
 	card = populate_snd_card_dailinks(&pdev->dev);
 	if (!card) {
