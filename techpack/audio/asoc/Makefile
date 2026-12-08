@@ -22,6 +22,7 @@ obj-$(CONFIG_SND_SOC_SDM670) += snd-soc-sdm670.o
 # for SDM845 sound card driver
 snd-soc-sdm845-objs := sdm845.o
 obj-$(CONFIG_SND_SOC_MACHINE_SDM845) += snd-soc-sdm845.o
+obj-$(CONFIG_SND_SOC_MACHINE_SDM845) += htc_acoustic_alsa.o
 
 # for SDXPOORWILLS sound card driver
 snd-soc-sdxpoorwills-objs := sdxpoorwills.o
