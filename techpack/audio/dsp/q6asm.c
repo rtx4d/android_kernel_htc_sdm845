@@ -38,6 +38,7 @@
 #include <dsp/apr_audio-v2.h>
 #include <dsp/audio_cal_utils.h>
 #include <dsp/q6asm-v2.h>
+#include <asoc/htc_acoustic_alsa.h>
 #include <dsp/q6audio-v2.h>
 #include "adsp_err.h"
 
@@ -8606,6 +8607,26 @@ fail_send_param:
 	kfree(asm_params);
 	return rc;
 }
+
+int htc_set_asm_effect(void *payload, int total_size, int topology,
+		       bool hd_support)
+{
+	int n;
+
+	for (n = 1; n <= ASM_ACTIVE_STREAMS_ALLOWED; n++) {
+		struct audio_client *ac = session[n].ac;
+
+		if (!ac || !(ac->io_mode & COMPRESSED_STREAM_IO))
+			continue;
+		if (ac->topology == topology ||
+		    (ac->topology == HTC_POPP_HD_TOPOLOGY && hd_support))
+			return q6asm_send_audio_effects_params(ac, payload,
+							       total_size);
+	}
+
+	return -EINVAL;
+}
+EXPORT_SYMBOL(htc_set_asm_effect);
 
 int q6asm_send_mtmx_strtr_window(struct audio_client *ac,
 		struct asm_session_mtmx_strtr_param_window_v2_t *window_param,
