@@ -969,9 +969,17 @@ static int cam_soc_util_get_gpio_info(struct cam_hw_soc_info *soc_info)
 		goto free_gpio_conf;
 
 	for (i = 0; i < gpio_array_size; i++) {
-		gpio_array[i] = of_get_gpio(of_node, i);
+		rc = of_get_gpio(of_node, i);
+		if (rc < 0) {
+			if (rc != -EPROBE_DEFER)
+				CAM_ERR(CAM_UTIL, "failed to get gpio %d rc %d",
+					i, rc);
+			goto free_gpio_array;
+		}
+		gpio_array[i] = rc;
 		CAM_DBG(CAM_UTIL, "gpio_array[%d] = %d", i, gpio_array[i]);
 	}
+	rc = 0;
 
 	gconf = kzalloc(sizeof(*gconf), GFP_KERNEL);
 	if (!gconf)
