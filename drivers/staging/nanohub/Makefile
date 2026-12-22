@@ -3,7 +3,7 @@
 #
 
 obj-$(CONFIG_NANOHUB) += nanohub.o
-nanohub-y := main.o comms.o
+nanohub-y := main.o comms.o gesture.o
 nanohub-$(CONFIG_NANOHUB_SPI) += spi.o
 nanohub-$(CONFIG_NANOHUB_I2C) += i2c.o
 ifdef CONFIG_NANOHUB_STM32L4

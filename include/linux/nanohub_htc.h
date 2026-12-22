@@ -41,7 +41,10 @@
 #define SENS_TYPE_HTC_EDGE_ULTRA  (SENS_TYPE_HTC_BASE + 10)
 #define SENS_TYPE_HTC_EG_MONITOR  (SENS_TYPE_HTC_BASE + 11)
 
+#define CONFIG_CMD_DISABLE                0
+#define CONFIG_CMD_ENABLE                 1
 #define CONFIG_CMD_CFG_DATA               3
+#define SENSOR_RATE_ONCHANGE              0xFFFFFF01UL
 #define sensorGetMyEventType(_sensorType) (EVT_NO_FIRST_SENSOR_EVENT + (_sensorType))
 
 #define APP_ID_MAKE(vendor, app)       ((((uint64_t)(vendor)) << 24) | ((app) & 0x00FFFFFF))

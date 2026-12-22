@@ -36,6 +36,7 @@
 #include <linux/platform_data/nanohub.h>
 
 #include "main.h"
+#include "gesture.h"
 #include "comms.h"
 #include "bl.h"
 #include "spi.h"
@@ -294,6 +295,8 @@ int nanohub_tp_status(uint8_t status)
 		(uint8_t *)&data->edge_ultra_cfg, sizeof(struct edge_ultra_cfg_data));
 #endif
 #endif
+
+	nanohub_gesture_panel(status & NANOHUB_TP_SWITCH_MCU_NORMAL);
 
 	return 0;
 }
@@ -682,6 +685,7 @@ static void nanohub_reset_event_handler(struct nanohub_data *data)
 
 	nanohub_comms_write_cfg_data(data, SENS_TYPE_HTC_EASY_ACCESS,
 		(uint8_t *)&data->eza_cfg, sizeof(struct eza_cfg_data));
+	nanohub_gesture_restore();
 
 #ifdef CONFIG_NANOHUB_TP_SWITCH
 	nanohub_comms_write_cfg_data(data, SENS_TYPE_HTC_TOUCH,
@@ -857,7 +861,11 @@ static void nanohub_restore_wq(struct work_struct *work)
 }
 
 static int nanohub_comms_write_cfg_data(struct nanohub_data *data,
-		uint8_t sens_type, const uint8_t *buffer, size_t buffer_len)
+		uint8_t sens_type, const uint8_t *buffer, size_t buffer_len);
+
+static int nanohub_comms_write_config(struct nanohub_data *data,
+		uint8_t sens_type, uint8_t cfg_cmd, uint32_t rate,
+		const uint8_t *buffer, size_t buffer_len)
 {
 	int ret, i;
 	uint8_t tx_len, rx;
@@ -872,9 +880,9 @@ static int nanohub_comms_write_cfg_data(struct nanohub_data *data,
 
 	cmd->evtType = EVT_NO_SENSOR_CONFIG_EVENT;
 	cmd->latency = 0;
-	cmd->rate = 0;
+	cmd->rate = rate;
 	cmd->sensorType = sens_type;
-	cmd->cmd = CONFIG_CMD_CFG_DATA;
+	cmd->cmd = cfg_cmd;
 	cmd->flags = 0;
 	memcpy(cmd->data, buffer, buffer_len);
 
@@ -904,7 +912,7 @@ static int nanohub_comms_write_cfg_data(struct nanohub_data *data,
 		pr_err("nanohub: write_cfg_data failed, ret=%d, sens_type=%d, buffer_len=%lu\n",
 			ret, sens_type, buffer_len);
 	}
-	if (ret == -ERESTARTSYS) {
+	if (ret == -ERESTARTSYS && cfg_cmd == CONFIG_CMD_CFG_DATA) {
 		mutex_lock(&data->cfg_lock);
 		for (i = 0; i < NANOHUB_CFG_NUM; i++) {
 			if ((data->cfg_restore_type[i] == 0)
@@ -919,6 +927,28 @@ static int nanohub_comms_write_cfg_data(struct nanohub_data *data,
 
 	vfree(cmd);
 	return ret;
+}
+
+static int nanohub_comms_write_cfg_data(struct nanohub_data *data,
+		uint8_t sens_type, const uint8_t *buffer, size_t buffer_len)
+{
+	return nanohub_comms_write_config(data, sens_type, CONFIG_CMD_CFG_DATA, 0,
+		buffer, buffer_len);
+}
+
+int nanohub_set_eza_setting(struct nanohub_data *data, u32 setting)
+{
+	memcpy(data->eza_cfg.setting, &setting, sizeof(data->eza_cfg.setting));
+
+	return nanohub_comms_write_cfg_data(data, SENS_TYPE_HTC_EASY_ACCESS,
+		(uint8_t *)&data->eza_cfg, sizeof(struct eza_cfg_data));
+}
+
+int nanohub_set_sensor_enabled(struct nanohub_data *data, u8 sens_type, bool enable)
+{
+	return nanohub_comms_write_config(data, sens_type,
+		enable ? CONFIG_CMD_ENABLE : CONFIG_CMD_DISABLE,
+		enable ? SENSOR_RATE_ONCHANGE : 0, NULL, 0);
 }
 
 static int nanohub_comms_app_from_host(struct nanohub_data *data,
@@ -2716,6 +2746,7 @@ static void nanohub_process_buffer(struct nanohub_data *data,
             htc_ps_pocket_mode = (*buf)->buffer[HTC_PROX_DATA_BUFFER_INDEX_START + 2];
 	} else if (event_id == sensorGetMyEventType(SENS_TYPE_HTC_EASY_ACCESS)) {
 		pr_info("nanohub: htc_easy_access triggered\n");
+		nanohub_gesture_report((*buf)->buffer, ret);
 	} else if (event_id == sensorGetMyEventType(SENS_TYPE_HTC_SECOND_DISP)) {
 		pr_info("nanohub: htc_second_disp triggered\n");
 	}
@@ -3313,6 +3344,9 @@ struct iio_dev *nanohub_probe(struct device *dev, struct iio_dev *iio_dev)
 
 /* HTC_START */
 	dev_set_drvdata(htc_sensorhub_dev, data);
+	ret = nanohub_gesture_init(data, htc_sensorhub_dev);
+	if (ret)
+		pr_err("nanohub: failed to init gestures: %d\n", ret);
 #ifdef CONFIG_VIB_TRIGGERS
 	vib_trigger_register_simple("vibrator", &data->vib_trigger);
 #endif
