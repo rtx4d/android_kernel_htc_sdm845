@@ -3,7 +3,7 @@
 	qcom,nack-as-normal = <0x28>;
 	nxp_pn544_nfc@28 {
 		/*Common*/
-		compatible = "nxp,pn553-nfc";
+		compatible = "qcom,nq-nci";
 		reg = <0x28>;
 		interrupts = <63 0x4>;
 		interrupt-parent = <&tlmm>;
