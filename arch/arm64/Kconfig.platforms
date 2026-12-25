@@ -138,6 +138,10 @@ config ARCH_SDM845
 	  This enables support for the SDM845 chipset. If you do not
 	  wish to build a kernel that runs on this chipset, say 'N' here.
 
+config MACH_HTC_IME
+	bool "Enable Support for HTC U12+"
+	depends on ARCH_SDM845
+
 config ARCH_SDM845_VM
 	bool "Enable Support for Qualcomm Technologies Inc. SDM845 VM"
 	select QCOM_VM_WDT if WATCHDOG
